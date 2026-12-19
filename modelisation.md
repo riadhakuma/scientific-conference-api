@@ -1,6 +1,6 @@
-# modelisation.md — Modélisation des données et structure du projet
+# modelisation.md — Modélisation des données et structure du projet (alignée TPs)
 
-Ce document constitue le plan d'architecture et de modélisation complet du projet. **Aucun code source n'est généré ici** : l'équipe implémentera les classes Java en s'appuyant sur ces modèles.
+Ce document modélise le projet en prolongeant directement les concepts et le style vus dans `TP4&5.pdf` (`Soumission`, `DetailsSoumission` `@OneToOne`, `Role`, H2 `conferencedb`, `CommandLineRunner`) et `Spring boot - Controller.pdf` (`UserApp`, `AuthenticationProvider`, `ResponseEntity`). **Aucun code source n'est écrit ici** : ce document sert de blueprint pour l'implémentation par l'équipe.
 
 ---
 
@@ -10,13 +10,13 @@ Ce document constitue le plan d'architecture et de modélisation complet du proj
 classDiagram
     direction LR
 
-    class User {
+    class UserApp {
         +Long id
         +String nom
         +String prenom
         +String email
-        +String motDePasse
-        +String affiliation
+        +String password
+        +String infos
         +LocalDateTime createdAt
     }
 
@@ -36,32 +36,37 @@ classDiagram
         +LocalDateTime assignedAt
     }
 
-    class Submission {
+    class Soumission {
         +Long id
         +String titre
         +String resume
         +String pdfFileName
         +String pdfStoragePath
-        +SubmissionStatus statut
-        +LocalDateTime dateSoumission
+        +SoumissionStatut statut
     }
 
-    class SubmissionAuthor {
+    class DetailsSoumission {
         +Long id
-        +Integer authorOrder
+        +LocalDateTime dateDeSoumission
+        +LocalDateTime dateDeModification
     }
 
-    class ReviewAssignment {
+    class SoumissionAuteur {
         +Long id
-        +AssignmentStatus statut
-        +LocalDateTime assignedAt
+        +Integer ordreAuteur
+    }
+
+    class AffectationEvaluation {
+        +Long id
+        +AffectationStatut statut
+        +LocalDateTime dateAffectation
     }
 
     class Evaluation {
         +Long id
         +Double note
         +String commentaires
-        +ReviewOpinion avis
+        +AvisEvaluation avis
         +LocalDateTime dateEvaluation
     }
 
@@ -80,7 +85,7 @@ classDiagram
         TERMINEE
     }
 
-    class SubmissionStatus {
+    class SoumissionStatut {
         <<enumeration>>
         SOUMISE
         EN_EVALUATION
@@ -89,84 +94,95 @@ classDiagram
         A_REVISER
     }
 
-    class AssignmentStatus {
+    class AffectationStatut {
         <<enumeration>>
         ASSIGNEE
         TERMINEE
     }
 
-    class ReviewOpinion {
+    class AvisEvaluation {
         <<enumeration>>
         ACCEPTATION
         REJET
         REVISION
     }
 
-    User "1" --> "0..*" Conference : crée (createur)
-    User "1" --> "0..*" UserConferenceRole : possède
+    UserApp "1" --> "0..*" Conference : crée (createur)
+    UserApp "1" --> "0..*" UserConferenceRole : détient
     Conference "1" --> "1..*" UserConferenceRole : définit rôles
 
-    Conference "1" --> "0..*" Submission : regroupe
-    User "1" --> "0..*" Submission : soumet (submittedBy)
+    Conference "1" --> "0..*" Soumission : regroupe
+    UserApp "1" --> "0..*" Soumission : soumet (soumisPar)
 
-    Submission "1" --> "1..*" SubmissionAuthor : a pour auteurs
-    User "1" --> "0..*" SubmissionAuthor : co-écrit
+    Soumission "1" <--> "1" DetailsSoumission : @OneToOne (TP4&5)
 
-    Submission "1" --> "0..*" ReviewAssignment : est affectée via
-    User "1" --> "0..*" ReviewAssignment : évalue (evaluator)
-    User "1" --> "0..*" ReviewAssignment : affecte (assignedBy)
+    Soumission "1" --> "1..*" SoumissionAuteur : a pour auteurs
+    UserApp "1" --> "0..*" SoumissionAuteur : co-écrit
 
-    ReviewAssignment "1" --> "0..1" Evaluation : donne lieu à
+    Soumission "1" --> "0..*" AffectationEvaluation : est affectée via
+    UserApp "1" --> "0..*" AffectationEvaluation : évalue (evaluateur)
+    UserApp "1" --> "0..*" AffectationEvaluation : affecte (affectePar)
+
+    AffectationEvaluation "1" --> "0..1" Evaluation : donne lieu à
 ```
 
-### Justification des choix de modélisation clés
+### Justification des choix de conception (en lien direct avec les TPs)
 
-1. **Entité associative `UserConferenceRole`** :
-   - Résout proprement la relation ternaire `(User, Conference, RoleType)`.
-   - Contrainte d'unicité `UNIQUE(user_id, conference_id, role)` : un utilisateur peut cumuler `AUTEUR` + `EVALUATEUR` dans la même conférence tout en interdisant les doublons d'un même rôle.
-2. **Entité associative `SubmissionAuthor`** :
-   - Permet à une soumission d'avoir **plusieurs co-auteurs** tout en conservant leur ordre (`authorOrder`, ex. 1er auteur, 2e auteur...).
-   - Facilite une vérification rapide en base du conflit d'intérêt : `existsBySubmissionIdAndUserId(submissionId, evaluatorId)`.
-3. **Séparation `ReviewAssignment` et `Evaluation` (`1` -> `0..1`)** :
-   - Une affectation créée par un éditeur existe **avant** que l'évaluateur ne rédige son évaluation.
-   - Séparer les deux tables évite des colonnes `note`, `commentaires`, `avis` nulles dans une même table et rend le cycle d'affectation / évaluation parfaitement propre.
+1. **`UserApp` (issu de `Spring boot - Controller`)** :
+   - Évite le mot-clé réservé SQL `USER` dans H2 (`jdbc:h2:mem:conferencedb`) et PostgreSQL.
+   - Reprend les champs du cours (`id`, `email` avec `@Column(unique = true)`, `password`) enrichis de `nom`, `prenom`, `infos` (vu sur `Auteur` dans `TP4&5`).
+2. **Évolution de `Role` (`TP4&5`) vers `UserConferenceRole`** :
+   - Dans `TP4&5`, `Auteur` et `Role` étaient reliés par un `@ManyToMany` global.
+   - Le projet imposant des **rôles contextuels par conférence** avec cumul autorisé, l'entité associative `UserConferenceRole` porte `(user_app_id, conference_id, role)` avec une contrainte `UNIQUE(user_app_id, conference_id, role)`.
+3. **Relation `@OneToOne` `Soumission` <-> `DetailsSoumission` (reprise directe de `TP4&5`)** :
+   - Conserve exactement la relation un-à-un vue dans `TP4&5` (`@OneToOne(cascade = CascadeType.ALL)` côté `Soumission`, `mappedBy = "detailsSoumission"` côté `DetailsSoumission`), mais typée proprement en `LocalDateTime` au lieu de `String`.
+4. **Entité associative `SoumissionAuteur`** :
+   - Permet de gérer plusieurs co-auteurs ordonnés (`ordreAuteur`) sur une `Soumission` et rend la vérification du conflit d'intérêt immédiate (`existsBySoumissionIdAndAuteurId`).
+5. **Séparation `AffectationEvaluation` (`1`) -> `Evaluation` (`0..1`)** :
+   - L'éditeur crée une `AffectationEvaluation` avant que l'évaluateur ne soumette son `Evaluation`, évitant des colonnes `note`/`avis` nulles dans la base.
 
 ---
 
-## 2. Modèle Logique de Données (MLD / Schéma relationnel)
+## 2. Modèle Logique de Données (MLD / Schéma relationnel H2 `conferencedb`)
 
 ```mermaid
 erDiagram
-    USERS {
+    USER_APP {
         bigint id PK
         varchar nom
         varchar prenom
         varchar email UK
-        varchar mot_de_passe
-        varchar affiliation
+        varchar password
+        varchar infos
         timestamp created_at
     }
 
-    CONFERENCES {
+    CONFERENCE {
         bigint id PK
         varchar titre
         varchar thematique
         date date_debut
         date date_fin
         varchar etat
-        bigint creator_id FK
+        bigint createur_id FK
         timestamp created_at
     }
 
-    USER_CONFERENCE_ROLES {
+    USER_CONFERENCE_ROLE {
         bigint id PK
-        bigint user_id FK
+        bigint user_app_id FK
         bigint conference_id FK
         varchar role
         timestamp assigned_at
     }
 
-    SUBMISSIONS {
+    DETAILS_SOUMISSION {
+        bigint id PK
+        timestamp date_de_soumission
+        timestamp date_de_modification
+    }
+
+    SOUMISSION {
         bigint id PK
         varchar titre
         text resume
@@ -174,74 +190,77 @@ erDiagram
         varchar pdf_storage_path
         varchar statut
         bigint conference_id FK
-        bigint submitted_by_id FK
-        timestamp date_soumission
+        bigint soumis_par_id FK
+        bigint details_soumission_id FK
     }
 
-    SUBMISSION_AUTHORS {
+    SOUMISSION_AUTEUR {
         bigint id PK
-        bigint submission_id FK
-        bigint user_id FK
-        int author_order
+        bigint soumission_id FK
+        bigint auteur_id FK
+        int ordre_auteur
     }
 
-    REVIEW_ASSIGNMENTS {
+    AFFECTATION_EVALUATION {
         bigint id PK
-        bigint submission_id FK
-        bigint evaluator_id FK
-        bigint assigned_by_id FK
+        bigint soumission_id FK
+        bigint evaluateur_id FK
+        bigint affecte_par_id FK
         varchar statut
-        timestamp assigned_at
+        timestamp date_affectation
     }
 
-    EVALUATIONS {
+    EVALUATION {
         bigint id PK
-        bigint assignment_id FK
+        bigint affectation_id FK
         double note
         text commentaires
         varchar avis
         timestamp date_evaluation
     }
 
-    USERS ||--o{ CONFERENCES : "creator_id"
-    USERS ||--o{ USER_CONFERENCE_ROLES : "user_id"
-    CONFERENCES ||--o{ USER_CONFERENCE_ROLES : "conference_id"
-    CONFERENCES ||--o{ SUBMISSIONS : "conference_id"
-    USERS ||--o{ SUBMISSIONS : "submitted_by_id"
-    SUBMISSIONS ||--|{ SUBMISSION_AUTHORS : "submission_id"
-    USERS ||--o{ SUBMISSION_AUTHORS : "user_id"
-    SUBMISSIONS ||--o{ REVIEW_ASSIGNMENTS : "submission_id"
-    USERS ||--o{ REVIEW_ASSIGNMENTS : "evaluator_id"
-    USERS ||--o{ REVIEW_ASSIGNMENTS : "assigned_by_id"
-    REVIEW_ASSIGNMENTS ||--o| EVALUATIONS : "assignment_id"
+    USER_APP ||--o{ CONFERENCE : "createur_id"
+    USER_APP ||--o{ USER_CONFERENCE_ROLE : "user_app_id"
+    CONFERENCE ||--o{ USER_CONFERENCE_ROLE : "conference_id"
+    CONFERENCE ||--o{ SOUMISSION : "conference_id"
+    USER_APP ||--o{ SOUMISSION : "soumis_par_id"
+    DETAILS_SOUMISSION ||--|| SOUMISSION : "details_soumission_id"
+    SOUMISSION ||--|{ SOUMISSION_AUTEUR : "soumission_id"
+    USER_APP ||--o{ SOUMISSION_AUTEUR : "auteur_id"
+    SOUMISSION ||--o{ AFFECTATION_EVALUATION : "soumission_id"
+    USER_APP ||--o{ AFFECTATION_EVALUATION : "evaluateur_id"
+    USER_APP ||--o{ AFFECTATION_EVALUATION : "affecte_par_id"
+    AFFECTATION_EVALUATION ||--o| EVALUATION : "affectation_id"
 ```
 
 ### Contraintes d'intégrité SQL à déclarer en JPA
 
-| Table | Contrainte d'unicité / Check | Raison |
+| Table | Contrainte d'unicité | Raison |
 | :--- | :--- | :--- |
-| `users` | `UNIQUE(email)` | Un email identifie un seul compte |
-| `user_conference_roles` | `UNIQUE(user_id, conference_id, role)` | Cumul de rôles autorisé, pas de doublon |
-| `submission_authors` | `UNIQUE(submission_id, user_id)` | Un auteur n'apparaît qu'une fois par soumission |
-| `review_assignments` | `UNIQUE(submission_id, evaluator_id)` | Un évaluateur n'est affecté qu'une fois à une soumission |
-| `evaluations` | `UNIQUE(assignment_id)` | Relation `1..0..1` stricte (une seule évaluation par affectation) |
+| `user_app` | `UNIQUE(email)` | Un email identifie un seul compte (`@Column(unique = true)` du TP) |
+| `user_conference_role` | `UNIQUE(user_app_id, conference_id, role)` | Cumul de rôles autorisé, pas de doublon du même rôle |
+| `soumission` | `UNIQUE(details_soumission_id)` | Relation `@OneToOne` stricte avec `DetailsSoumission` |
+| `soumission_auteur` | `UNIQUE(soumission_id, auteur_id)` | Un auteur n'est listé qu'une fois par soumission |
+| `affectation_evaluation` | `UNIQUE(soumission_id, evaluateur_id)` | Un évaluateur n'est affecté qu'une fois à une soumission |
+| `evaluation` | `UNIQUE(affectation_id)` | Une seule évaluation par affectation |
 
 ---
 
-## 3. Architecture applicative en couches
+## 3. Architecture applicative en couches (Socle TP + Valorisation)
 
 ```mermaid
 flowchart TD
-    Client["Client REST (Postman / Swagger UI / Frontend)"] --> Security["Couche Security (JWT Filter / Auth Context)"]
-    Security --> Controller["Couche Controller (@RestController + @Valid)"]
-    Controller --> DTO["DTOs (Request / Response) & Mappers"]
-    Controller --> Service["Couche Service (Logique métier, @Transactional, Règles COI & Rôles)"]
-    Service --> Guard["ConferenceRoleGuard (Vérification des rôles contextuels)"]
-    Service --> Storage["FileStorageService (Stockage / Lecture PDF)"]
-    Service --> Repo["Couche Repository (Spring Data JPA)"]
-    Repo --> Entity["Couche Entity (Modèle JPA)"]
-    Entity --> DB[("Base de données (PostgreSQL / MySQL / H2 Test)")]
-    Controller -.-> ExHandler["GlobalExceptionHandler (@RestControllerAdvice)"]
+    Client["Client REST (Postman / Swagger UI)"] --> Security["Couche Security [Valorisation] (AuthenticationProvider sur UserApp + JWT)"]
+    Security --> Controller["Couche Controller [Socle TP] (@RestController + ResponseEntity + @Valid)"]
+    Controller --> DTO["DTOs & Mappers [Valorisation] (Pas d'entité brute ni de password exposé)"]
+    Controller --> Service["Couche Service [Socle TP] (@Service, Logique métier, Règles COI & Rôles)"]
+    Service --> Guard["ConferenceRoleGuard [Valorisation] (Vérification rôles contextuels)"]
+    Service --> Storage["FileStorageService [Valorisation] (Upload / Download PDF sécurisé)"]
+    Service --> Repo["Couche Repository [Socle TP] (@Repository, JpaRepository / CrudRepository)"]
+    Repo --> Entity["Couche Entity [Socle TP] (@Entity, JPA Relations, Lombok)"]
+    Entity --> DB[("Base H2 (jdbc:h2:mem:conferencedb) / PostgreSQL / MySQL")]
+    Seeder["DataSeeder [TP4&5] (CommandLineRunner profil dev)"] --> Repo
+    Controller -.-> ExHandler["GlobalExceptionHandler [Valorisation] (@RestControllerAdvice)"]
     Service -.-> ExHandler
 ```
 
@@ -249,28 +268,28 @@ flowchart TD
 
 ## 4. Diagrammes d'états (Cycles de vie)
 
-### 4.1. Cycle de vie d'une conférence (`ConferenceState`)
+### 4.1. Cycle de vie d'une `Conference` (`ConferenceState`)
 
 ```mermaid
 stateDiagram-v2
     [*] --> OUVERTE_AUX_SOUMISSIONS : Création par un Éditeur
-    OUVERTE_AUX_SOUMISSIONS --> EN_EVALUATION : Clôture des soumissions
+    OUVERTE_AUX_SOUMISSIONS --> EN_EVALUATION : Fin des soumissions
     EN_EVALUATION --> FERMEE : Fin des évaluations
-    FERMEE --> TERMINEE : Publication des décisions / Clôture finale
+    FERMEE --> TERMINEE : Décisions publiées
     OUVERTE_AUX_SOUMISSIONS --> FERMEE : Fermeture anticipée
     TERMINEE --> [*]
 ```
 
-### 4.2. Cycle de vie d'une soumission (`SubmissionStatus`)
+### 4.2. Cycle de vie d'une `Soumission` (`SoumissionStatut`)
 
 ```mermaid
 stateDiagram-v2
-    [*] --> SOUMISE : Soumission par un Auteur
-    SOUMISE --> EN_EVALUATION : Première affectation d'un Évaluateur
+    [*] --> SOUMISE : Dépôt par un Auteur
+    SOUMISE --> EN_EVALUATION : 1re affectation d'un Évaluateur
     EN_EVALUATION --> ACCEPTEE : Décision de l'Éditeur
     EN_EVALUATION --> REJETEE : Décision de l'Éditeur
     EN_EVALUATION --> A_REVISER : Décision de l'Éditeur
-    A_REVISER --> EN_EVALUATION : Nouvelle version soumise
+    A_REVISER --> EN_EVALUATION : Révision déposée
     ACCEPTEE --> [*]
     REJETEE --> [*]
 ```
@@ -284,53 +303,53 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
     actor Editeur
-    participant Ctrl as ReviewAssignmentController
-    participant Svc as ReviewAssignmentService
+    participant Ctrl as AffectationController
+    participant Svc as AffectationEvaluationService
     participant Guard as ConferenceRoleGuard
-    participant SubRepo as SubmissionAuthorRepository
-    participant AssignRepo as ReviewAssignmentRepository
+    participant AutRepo as SoumissionAuteurRepository
+    participant AffRepo as AffectationEvaluationRepository
 
-    Editeur->>Ctrl: POST /api/submissions/{subId}/assignments (evaluatorId)
-    Ctrl->>Svc: assignEvaluator(subId, evaluatorId, currentUser)
-    Svc->>Guard: requireRole(currentUser, conferenceId, EDITEUR)
+    Editeur->>Ctrl: POST /api/soumissions/{subId}/affectations (evaluateurId)
+    Ctrl->>Svc: assignEvaluateur(subId, evaluateurId, currentUser)
+    Svc->>Guard: requireRole(currentUser.id, conferenceId, EDITEUR)
     Guard-->>Svc: OK (sinon 403)
-    Svc->>Guard: requireRole(evaluatorId, conferenceId, EVALUATEUR)
+    Svc->>Guard: requireRole(evaluateurId, conferenceId, EVALUATEUR)
     Guard-->>Svc: OK (sinon 400)
-    Svc->>SubRepo: existsBySubmissionIdAndUserId(subId, evaluatorId)
-    alt L'évaluateur est un des auteurs
-        SubRepo-->>Svc: true
+    Svc->>AutRepo: existsBySoumissionIdAndAuteurId(subId, evaluateurId)
+    alt L'évaluateur est un des auteurs de la soumission
+        AutRepo-->>Svc: true
         Svc-->>Ctrl: throw ConflictOfInterestException
         Ctrl-->>Editeur: 409 Conflict (Conflit d'intérêt détecté)
     else Pas de conflit d'intérêt
-        SubRepo-->>Svc: false
-        Svc->>AssignRepo: save(ReviewAssignment)
-        AssignRepo-->>Svc: savedAssignment
-        Svc-->>Ctrl: AssignmentResponse
+        AutRepo-->>Svc: false
+        Svc->>AffRepo: save(AffectationEvaluation)
+        AffRepo-->>Svc: savedAffectation
+        Svc-->>Ctrl: AffectationResponse
         Ctrl-->>Editeur: 201 Created
     end
 ```
 
-### 5.2. Soumission d'une évaluation par un évaluateur
+### 5.2. Soumission d'une `Evaluation`
 
 ```mermaid
 sequenceDiagram
     actor Evaluateur
     participant Ctrl as EvaluationController
     participant Svc as EvaluationService
-    participant AssignRepo as ReviewAssignmentRepository
-    participant SubRepo as SubmissionAuthorRepository
+    participant AffRepo as AffectationEvaluationRepository
+    participant AutRepo as SoumissionAuteurRepository
     participant EvalRepo as EvaluationRepository
 
-    Evaluateur->>Ctrl: POST /api/submissions/{subId}/evaluations (note, commentaires, avis)
+    Evaluateur->>Ctrl: POST /api/soumissions/{subId}/evaluations (note, commentaires, avis)
     Ctrl->>Svc: submitEvaluation(subId, request, currentUser)
-    Svc->>AssignRepo: findBySubmissionIdAndEvaluatorId(subId, currentUser.id)
-    AssignRepo-->>Svc: assignment (sinon 403 Non affecté)
-    Svc->>SubRepo: existsBySubmissionIdAndUserId(subId, currentUser.id)
-    SubRepo-->>Svc: false (double vérification COI)
-    Svc->>EvalRepo: existsByAssignmentId(assignment.id)
+    Svc->>AffRepo: findBySoumissionIdAndEvaluateurId(subId, currentUser.id)
+    AffRepo-->>Svc: affectation (sinon 403 Non affecté)
+    Svc->>AutRepo: existsBySoumissionIdAndAuteurId(subId, currentUser.id)
+    AutRepo-->>Svc: false (double vérification COI)
+    Svc->>EvalRepo: existsByAffectationId(affectation.id)
     EvalRepo-->>Svc: false (sinon 409 Déjà évaluée)
     Svc->>EvalRepo: save(Evaluation)
-    Svc->>AssignRepo: update statut = TERMINEE
+    Svc->>AffRepo: update statut = TERMINEE
     Svc-->>Ctrl: EvaluationResponse
     Ctrl-->>Evaluateur: 201 Created
 ```
@@ -339,7 +358,7 @@ sequenceDiagram
 
 ## 6. Modélisation de la structure cible du projet Spring Boot
 
-> **Note** : Cette arborescence représente la structure cible que l'équipe créera progressivement sur ses branches. Chaque répertoire/groupe indique le membre propriétaire entre crochets.
+> **Note** : Arborescence cible que l'équipe implémentera sur ses branches. Les propriétaires de chaque fichier/dossier sont indiqués entre crochets.
 
 ```text
 scientific-conference-api/
@@ -348,25 +367,26 @@ scientific-conference-api/
 ├── specs.md
 ├── modelisation.md
 ├── .gitignore
-├── pom.xml                                        # [riadh] Dépendances Maven (Web, JPA, Validation, Security, OpenAPI, DB, Test)
-├── docs/                                          # [sifou + tous] Rapport final, exports diagrammes UML/MCD, slides
-├── postman/                                       # [sifou] Collection Postman JSON + fichier d'environnement
+├── pom.xml                                        # [riadh] Spring Web, Data JPA, Validation, Security, Lombok, H2, PostgreSQL/MySQL, springdoc-openapi
+├── docs/                                          # [sifou + tous] Rapport final, diagrammes UML/MCD, slides soutenance
+├── postman/                                       # [sifou] Collection Postman JSON + environnement local
 └── src/
     ├── main/
     │   ├── java/com/conference/api/
     │   │   ├── ScientificConferenceApiApplication.java   # [riadh] Point d'entrée Spring Boot
-    │   │   ├── config/                                   # [riadh / sifou]
-    │   │   │   ├── OpenApiConfig.java                    # [riadh] Configuration Swagger / OpenAPI
-    │   │   │   ├── StorageProperties.java                # [moh] Configuration dossier upload PDF
-    │   │   │   └── DataSeeder.java                       # [sifou] Jeu de données démo (@Profile("dev"))
-    │   │   ├── security/                                 # [riadh]
-    │   │   │   ├── SecurityConfig.java                   # Configuration Spring Security & JWT
+    │   │   ├── config/
+    │   │   │   ├── OpenApiConfig.java                    # [riadh] Swagger UI (/swagger-ui.html)
+    │   │   │   ├── StorageProperties.java                # [moh] Dossier upload PDF configurable
+    │   │   │   └── DataSeeder.java                       # [sifou] CommandLineRunner (@Profile("dev")) — style TP4&5 slide 6
+    │   │   ├── security/                                 # [riadh] Aligné sur "AuthenticationProvider" du cours
+    │   │   │   ├── SecurityConfig.java                   # AuthenticationProvider (DaoAuthenticationProvider + BCrypt) & FilterChain
+    │   │   │   ├── CustomUserDetailsService.java         # Chargement de UserApp par email
     │   │   │   ├── JwtService.java                       # Génération / validation JWT
-    │   │   │   ├── JwtAuthenticationFilter.java          # Filtre d'authentification par requête
-    │   │   │   └── ConferenceRoleGuard.java              # Garde partagé pour vérifier (user, conf, role)
+    │   │   │   ├── JwtAuthenticationFilter.java          # Filtre JWT par requête
+    │   │   │   └── ConferenceRoleGuard.java              # Vérification des rôles contextuels (userApp, conference, role)
     │   │   ├── exception/                                # [riadh]
-    │   │   │   ├── GlobalExceptionHandler.java           # @RestControllerAdvice centralisé
-    │   │   │   ├── ErrorResponse.java                    # Structure uniforme des erreurs JSON
+    │   │   │   ├── GlobalExceptionHandler.java           # @RestControllerAdvice
+    │   │   │   ├── ErrorResponse.java                    # Réponse JSON d'erreur uniforme
     │   │   │   ├── ResourceNotFoundException.java        # 404
     │   │   │   ├── BusinessRuleException.java            # 400 / 409
     │   │   │   ├── ConflictOfInterestException.java      # 409 (Règle COI)
@@ -376,78 +396,78 @@ scientific-conference-api/
     │   │   │   ├── enums/
     │   │   │   │   ├── RoleType.java                     # [moncef] EDITEUR, AUTEUR, EVALUATEUR
     │   │   │   │   ├── ConferenceState.java              # [moncef] OUVERTE_AUX_SOUMISSIONS, EN_EVALUATION, FERMEE, TERMINEE
-    │   │   │   │   ├── SubmissionStatus.java             # [moh] SOUMISE, EN_EVALUATION, ACCEPTEE, REJETEE, A_REVISER
-    │   │   │   │   ├── AssignmentStatus.java             # [youcef] ASSIGNEE, TERMINEE
-    │   │   │   │   └── ReviewOpinion.java                # [youcef] ACCEPTATION, REJET, REVISION
-    │   │   │   ├── User.java                             # [riadh]
+    │   │   │   │   ├── SoumissionStatut.java             # [moh] SOUMISE, EN_EVALUATION, ACCEPTEE, REJETEE, A_REVISER
+    │   │   │   │   ├── AffectationStatut.java            # [youcef] ASSIGNEE, TERMINEE
+    │   │   │   │   └── AvisEvaluation.java               # [youcef] ACCEPTATION, REJET, REVISION
+    │   │   │   ├── UserApp.java                          # [riadh] (nom exact du TP Controller)
     │   │   │   ├── Conference.java                       # [moncef]
     │   │   │   ├── UserConferenceRole.java               # [moncef]
-    │   │   │   ├── Submission.java                       # [moh]
-    │   │   │   ├── SubmissionAuthor.java                 # [moh]
-    │   │   │   ├── ReviewAssignment.java                 # [youcef]
+    │   │   │   ├── Soumission.java                       # [moh] (nom exact du TP4&5)
+    │   │   │   ├── DetailsSoumission.java                # [moh] (@OneToOne repris du TP4&5)
+    │   │   │   ├── SoumissionAuteur.java                 # [moh]
+    │   │   │   ├── AffectationEvaluation.java            # [youcef]
     │   │   │   └── Evaluation.java                       # [youcef]
     │   │   ├── repository/
-    │   │   │   ├── UserRepository.java                   # [riadh]
+    │   │   │   ├── UserAppRepository.java                # [riadh] (nom exact du TP Controller)
     │   │   │   ├── ConferenceRepository.java             # [moncef]
     │   │   │   ├── UserConferenceRoleRepository.java     # [moncef]
-    │   │   │   ├── SubmissionRepository.java             # [moh]
-    │   │   │   ├── SubmissionAuthorRepository.java       # [moh]
-    │   │   │   ├── ReviewAssignmentRepository.java       # [youcef]
+    │   │   │   ├── SoumissionRepository.java             # [moh] (nom exact du TP4&5)
+    │   │   │   ├── DetailsSoumissionRepository.java      # [moh] (nom exact du TP4&5)
+    │   │   │   ├── SoumissionAuteurRepository.java       # [moh]
+    │   │   │   ├── AffectationEvaluationRepository.java  # [youcef]
     │   │   │   └── EvaluationRepository.java             # [youcef]
     │   │   ├── dto/
-    │   │   │   ├── auth/                                 # [riadh] RegisterRequest, LoginRequest, AuthResponse, UserResponse
+    │   │   │   ├── auth/                                 # [riadh] RegisterRequest, LoginRequest, AuthResponse, UserAppResponse
     │   │   │   ├── conference/                           # [moncef] ConferenceRequest, ConferenceResponse, RoleAssignmentRequest, RoleResponse
-    │   │   │   ├── submission/                           # [moh] SubmissionRequest, SubmissionResponse, AuthorSummaryResponse
-    │   │   │   ├── review/                               # [youcef] AssignmentRequest, AssignmentResponse, EvaluationRequest, EvaluationResponse, DecisionRequest
+    │   │   │   ├── soumission/                           # [moh] SoumissionRequest, SoumissionResponse, DetailsSoumissionResponse, AuteurSummaryResponse
+    │   │   │   ├── evaluation/                           # [youcef] AffectationRequest, AffectationResponse, EvaluationRequest, EvaluationResponse, DecisionRequest
     │   │   │   └── stats/                                # [sifou] ConferenceStatsResponse
     │   │   ├── mapper/
-    │   │   │   ├── UserMapper.java                       # [riadh]
+    │   │   │   ├── UserAppMapper.java                    # [riadh]
     │   │   │   ├── ConferenceMapper.java                 # [moncef]
-    │   │   │   ├── SubmissionMapper.java                 # [moh]
-    │   │   │   └── ReviewMapper.java                     # [youcef]
+    │   │   │   ├── SoumissionMapper.java                 # [moh]
+    │   │   │   └── EvaluationMapper.java                 # [youcef]
     │   │   ├── service/
     │   │   │   ├── AuthService.java                      # [riadh]
-    │   │   │   ├── UserService.java                      # [riadh]
+    │   │   │   ├── UserAppService.java                   # [riadh] (nom exact du TP Controller)
     │   │   │   ├── ConferenceService.java                # [moncef]
     │   │   │   ├── ConferenceRoleService.java            # [moncef]
     │   │   │   ├── FileStorageService.java               # [moh]
-    │   │   │   ├── SubmissionService.java                # [moh]
-    │   │   │   ├── ReviewAssignmentService.java          # [youcef]
+    │   │   │   ├── SoumissionService.java                # [moh]
+    │   │   │   ├── AffectationEvaluationService.java     # [youcef]
     │   │   │   ├── EvaluationService.java                # [youcef]
     │   │   │   └── ConferenceStatsService.java           # [sifou]
     │   │   └── controller/
     │   │       ├── AuthController.java                   # [riadh]
-    │   │       ├── UserController.java                   # [riadh]
+    │   │       ├── UserAppController.java                # [riadh] (style AppUserController du TP)
     │   │       ├── ConferenceController.java             # [moncef]
     │   │       ├── ConferenceRoleController.java         # [moncef]
-    │   │       ├── SubmissionController.java             # [moh]
-    │   │       ├── ReviewAssignmentController.java       # [youcef]
+    │   │       ├── SoumissionController.java             # [moh]
+    │   │       ├── AffectationController.java            # [youcef]
     │   │       ├── EvaluationController.java             # [youcef]
     │   │       └── ConferenceStatsController.java        # [sifou]
     │   └── resources/
-    │       ├── application.yml                           # [riadh] Config commune + profils
-    │       └── application-dev.yml                       # [riadh] Config PostgreSQL / MySQL locale
+    │       ├── application.properties (ou .yml)          # [riadh] H2 jdbc:h2:mem:conferencedb + h2-console activée (TP4&5)
+    │       └── application-prod.properties (ou .yml)     # [riadh] Profil optionnel MySQL / PostgreSQL
     └── test/
         ├── java/com/conference/api/
-        │   ├── integration/
-        │   │   ├── AuthAndUserIntegrationTest.java       # [riadh]
-        │   │   ├── ConferenceAndRoleIntegrationTest.java # [moncef]
-        │   │   ├── SubmissionIntegrationTest.java        # [moh]
-        │   │   ├── ReviewAndCoiIntegrationTest.java      # [youcef]
-        │   │   └── FullWorkflowE2EIntegrationTest.java   # [sifou] Scénario complet inter-modules + stats
+        │   └── integration/
+        │       ├── AuthAndUserAppIntegrationTest.java    # [riadh]
+        │       ├── ConferenceAndRoleIntegrationTest.java # [moncef]
+        │       ├── SoumissionIntegrationTest.java        # [moh]
+        │       ├── EvaluationAndCoiIntegrationTest.java  # [youcef]
+        │       └── FullWorkflowE2EIntegrationTest.java   # [sifou]
         └── resources/
-            └── application-test.yml                      # [riadh] Config H2 en mémoire pour les tests
+            └── application-test.properties (ou .yml)     # [riadh] H2 mémoire isolée pour les tests
 ```
 
 ---
 
 ## 7. Points d'intégration entre les 5 modules
 
-Pour éviter tout blocage entre coéquipiers, voici les interfaces clés partagées :
-
 | Fournisseur | Consommateur(s) | Contrat partagé |
 | :--- | :--- | :--- |
-| `riadh` | Tous | `User` entity, `UserRepository`, `ConferenceRoleGuard`, exceptions globales (`ConflictOfInterestException`, `BusinessRuleException`, `ResourceNotFoundException`, `UnauthorizedActionException`) |
-| `moncef` | `moh`, `youcef`, `sifou` | `Conference` entity, `ConferenceState`, `RoleType`, `UserConferenceRoleRepository.existsByUserIdAndConferenceIdAndRole(...)` |
-| `moh` | `youcef`, `sifou` | `Submission` entity, `SubmissionStatus`, `SubmissionAuthorRepository.existsBySubmissionIdAndUserId(submissionId, userId)` (utilisé pour la règle COI) |
-| `youcef` | `sifou` | `ReviewAssignment`, `Evaluation`, requêtes d'agrégation (`count`, moyenne des notes) pour les statistiques |
+| `riadh` | Tous | `UserApp`, `UserAppRepository`, `ConferenceRoleGuard`, exceptions globales (`ConflictOfInterestException`, `BusinessRuleException`, `ResourceNotFoundException`, `UnauthorizedActionException`) |
+| `moncef` | `moh`, `youcef`, `sifou` | `Conference`, `ConferenceState`, `RoleType`, `UserConferenceRoleRepository.existsByUserAppIdAndConferenceIdAndRole(...)` |
+| `moh` | `youcef`, `sifou` | `Soumission`, `DetailsSoumission`, `SoumissionStatut`, `SoumissionAuteurRepository.existsBySoumissionIdAndAuteurId(soumissionId, userAppId)` *(règle COI)* |
+| `youcef` | `sifou` | `AffectationEvaluation`, `Evaluation`, requêtes d'agrégation pour `ConferenceStatsService` |
