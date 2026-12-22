@@ -1,0 +1,13 @@
+services:
+  mysql:
+    image: mysql:26.7.0
+    container_name: conference-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: conferencedb
+      MYSQL_USER: conference
+      MYSQL_PASSWORD: conference_password
+      MYSQL_ROOT_PASSWORD: root_password
+    ports:
+      - "3306:3306"
+
