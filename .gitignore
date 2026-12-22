@@ -4,6 +4,32 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+# Maven / Java build artifacts
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+*.class
+*.jar
+*.war
+*.ear
+*.log
+
+# Spring Boot / local runtime data
+uploads/
+storage/
+*.h2.db
+*.mv.db
+*.trace.db
+application-local.yml
+application-local.properties
+.env
+.env.*
+
 ### STS ###
 .apt_generated
 .classpath
@@ -31,3 +57,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+*~
