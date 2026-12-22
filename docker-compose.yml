@@ -2,12 +2,10 @@ services:
   mysql:
     image: mysql:26.7.0
     container_name: conference-mysql
-    restart: unless-stopped
     environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: conferencedb
-      MYSQL_USER: conference
-      MYSQL_PASSWORD: conference_password
-      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_USER: ${SPRING_DATASOURCE_USERNAME}
+      MYSQL_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
     ports:
       - "3306:3306"
-

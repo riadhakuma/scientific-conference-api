@@ -29,6 +29,7 @@ application-local.yml
 application-local.properties
 .env
 .env.*
+!.env.exemple
 
 ### STS ###
 .apt_generated
