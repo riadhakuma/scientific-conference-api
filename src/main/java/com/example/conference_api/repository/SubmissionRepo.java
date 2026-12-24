@@ -1,6 +1,6 @@
 package com.example.conference_api.repository;
 
-import com.example.conference_api.entity.Submission;
+import com.example.conference_api.models.Submission;
 import org.springframework.data.repository.CrudRepository;
 
 import java.util.List;
