@@ -1,4 +1,4 @@
-package com.example.conference_api.entity;
+package com.example.conference_api.models;
 
 import com.example.conference_api.enums.ConferenceStatus;
 import jakarta.persistence.Column;

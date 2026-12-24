@@ -1,6 +1,6 @@
-package com.example.conference_api.entity;
+package com.example.conference_api.models;
 
-import com.example.conference_api.enums.ReviewDecision;
+import com.example.conference_api.enums.RoleType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -23,10 +23,10 @@ import java.util.UUID;
 
 @Entity
 @Table(
-        name = "reviews",
+        name = "conference_roles",
         uniqueConstraints = @UniqueConstraint(
-                name = "uk_reviews_submission_reviewer",
-                columnNames = {"submission_id", "reviewer_id"}
+                name = "uk_conference_roles_user_conference_role",
+                columnNames = {"user_id", "conference_id", "role"}
         )
 )
 @Getter
@@ -34,27 +34,21 @@ import java.util.UUID;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class Review {
+public class ConferenceRole {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false)
-    private Integer score;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
 
-    @Column(columnDefinition = "TEXT")
-    private String comments;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "conference_id", nullable = false)
+    private Conference conference;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private ReviewDecision decision;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "submission_id", nullable = false)
-    private Submission submission;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "reviewer_id", nullable = false)
-    private User reviewer;
+    private RoleType role;
 }
